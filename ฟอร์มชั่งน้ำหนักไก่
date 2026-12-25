@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ฟอร์มชั่งน้ำหนักไก่ — PDF + Excel (.xlsx) + ก๊อปวางชีต (v10)</title>
+    <!-- Tailwind CSS for responsive multi-device layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- jsPDF for A4 portrait PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- SheetJS for native .xlsx workbook generation with formulas & merges -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <!-- Google Fonts: Sarabun & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Sarabun', 'Inter', sans-serif;
+            background-color: #f0fdf4;
+            color: #052e16;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Scrollable container for the 60x14 weight grid */
+        .table-scroll-container {
+            height: 36vh;
+            min-height: 210px;
+            max-height: 460px;
+            overflow: auto;
+            position: relative;
+            border: 1.5px solid #86efac;
+            border-radius: 14px;
+            background: #ffffff;
+            -webkit-overflow-scrolling: touch;
+        }
+        @media (min-width: 768px) {
+            .table-scroll-container {
+                height: 44vh;
+                max-height: 540px;
+            }
+        }
+        @media (min-width: 1024px) {
+            .table-scroll-container {
+                height: 52vh;
+                max-height: 620px;
+            }
+        }
+        table.weight-grid {
+            border-collapse: separate;
+            border-spacing: 0;
+            width: max-content;
+            min-width: 100%;
+            font-size: 13px;
+        }
+        table.weight-grid th,
+        table.weight-grid td {
+            border-right: 1px solid #d1fae5;
+            border-bottom: 1px solid #d1fae5;
+            text-align: center;
+            height: 34px;
+            min-width: 58px;
+            padding: 0 4px;
+            user-select: none;
+            box-sizing: border-box;
+        }
+        /* Sticky column headers */
+        table.weight-grid thead th {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background-color: #065f46;
+            color: #ffffff;
+            font-weight: 800;
+            height: 36px;
+            border-bottom: 2px solid #047857;
+        }
+        /* Sticky row numbers (1-60) */
+        table.weight-grid th.row-num,
+        table.weight-grid td.row-num {
+            position: sticky;
+            left: 0;
+            z-index: 15;
+            min-width: 44px;
+            max-width: 44px;
+            background-color: #ecfdf5;
+            color: #064e3b;
+            font-weight: 800;
+            border-right: 2px solid #6ee7b7;
+        }
+        table.weight-grid thead th.row-num {
+            z-index: 30;
+            background-color: #047857;
+            color: #ffffff;
+            border-right: 2px solid #065f46;
+        }
+        td.cell-filled {
+            background-color: #f7fee7;
+            color: #14532d;
+            font-weight: 700;
+        }
+        td.cell-active {
+            outline: 3px solid #059669;
+            outline-offset: -3px;
+            background-color: #d1fae5 !important;
+            color: #064e3b !important;
+            font-weight: 800;
+            z-index: 10;
+            position: relative;
+        }
+        /* Tactile numpad buttons */
+        .numpad-btn {
+            border-radius: 14px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            touch-action: manipulation;
+            transition: transform 0.06s ease, background-color 0.1s ease;
+        }
+        .numpad-btn:active {
+            transform: scale(0.95);
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <!-- Toast banner -->
+    <div id="toast" class="fixed top-3 left-1/2 -translate-x-1/2 z-[70] hidden px-4 py-2 rounded-xl bg-emerald-900 text-white text-xs sm:text-sm font-bold shadow-lg whitespace-nowrap"></div>
+
+    <!-- Header & controls -->
+    <header class="w-full max-w-6xl mx-auto px-2.5 sm:px-4 pt-2.5 pb-1.5">
+        <div class="bg-white rounded-2xl border border-emerald-200 shadow-sm p-3 sm:p-4 space-y-2.5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pb-2.5 border-b border-emerald-100">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 class="text-base sm:text-xl font-extrabold text-emerald-950 leading-tight">ฟอร์มชั่งน้ำหนักไก่ (PDF + Excel + ชีต v10)</h1>
+                        <span id="deviceBadge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] sm:text-xs font-extrabold">ทุกอุปกรณ์</span>
+                        <span id="libBadge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] sm:text-xs font-bold">ตรวจสอบไลบรารี...</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+                        <p id="offlineStatus" class="text-[11px] sm:text-xs font-semibold text-emerald-700">บันทึกออฟไลน์อัตโนมัติ (chicken_weight_farm_xlsx_v4) • สำรอง JSON ได้</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center gap-1.5 bg-emerald-50/80 border border-emerald-300 rounded-xl px-2.5 py-1">
+                        <label for="exportFilename" class="text-[11px] font-bold text-emerald-800 shrink-0">ชื่อไฟล์:</label>
+                        <input id="exportFilename" type="text" placeholder="น้ำหนักไก่_เล้า1_Week1"
+                            class="w-full lg:w-64 bg-transparent text-xs sm:text-sm font-bold text-emerald-950 focus:outline-none">
+                    </div>
+                    <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5">
+                        <button id="btnExportPdf" type="button"
+                            class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold shadow-sm">
+                            1. ส่งออก PDF
+                        </button>
+                        <button id="btnExportXlsx" type="button"
+                            class="px-3 py-1.5 rounded-xl bg-green-700 hover:bg-green-800 text-white text-xs sm:text-sm font-extrabold shadow-sm">
+                            2. โหลด Excel (.xlsx)
+                        </button>
+                        <button id="btnCopyWeightsOnly" type="button"
+                            class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold shadow-sm">
+                            3. ก๊อปวางชีต (ตัวเลขล้วน)
+                        </button>
+                        <button id="btnCopyWithHeader" type="button"
+                            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 text-xs sm:text-sm font-extrabold">
+                            ก๊อป + หัวข้อ
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button id="btnBackupJson" type="button"
+                            class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-bold">
+                            สำรองข้อมูล (.json)
+                        </button>
+                        <button id="btnRestoreJson" type="button"
+                            class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-bold">
+                            นำเข้าข้อมูล (.json)
+                        </button>
+                        <input id="jsonFileInput" type="file" accept=".json,application/json" class="hidden">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Valve tabs -->
+            <div id="valveTabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+
+            <!-- Metadata inputs -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+                    <label for="inputHouse" class="block text-[11px] font-extrabold text-emerald-900">เล้าที่</label>
+                    <input id="inputHouse" type="text" inputmode="numeric"
+                        class="w-full bg-transparent text-sm sm:text-base font-extrabold text-emerald-950 focus:outline-none">
+                </div>
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+                    <label for="inputValveNo" class="block text-[11px] font-extrabold text-emerald-900">วาวล์ที่</label>
+                    <input id="inputValveNo" type="text" inputmode="numeric"
+                        class="w-full bg-transparent text-sm sm:text-base font-extrabold text-emerald-950 focus:outline-none">
+                </div>
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+                    <label for="inputDate" class="block text-[11px] font-extrabold text-emerald-900">วันที่</label>
+                    <input id="inputDate" type="date"
+                        class="w-full bg-transparent text-sm sm:text-base font-extrabold text-emerald-950 focus:outline-none">
+                </div>
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+                    <label for="inputWeek" class="block text-[11px] font-extrabold text-emerald-900">Week</label>
+                    <input id="inputWeek" type="text" inputmode="numeric"
+                        class="w-full bg-transparent text-sm sm:text-base font-extrabold text-emerald-950 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- Live summary stats & valve management -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-xl p-2">
+                <div class="grid grid-cols-5 gap-1.5 flex-1 text-center">
+                    <div class="bg-white rounded-lg border border-emerald-100 py-1 px-1">
+                        <div class="text-[10px] font-bold text-emerald-700">ชั่งแล้ว</div>
+                        <div id="statCount" class="text-xs sm:text-sm font-extrabold text-emerald-950">0 ตัว</div>
+                    </div>
+                    <div class="bg-white rounded-lg border border-emerald-100 py-1 px-1">
+                        <div class="text-[10px] font-bold text-emerald-700">เฉลี่ย</div>
+                        <div id="statAvg" class="text-xs sm:text-sm font-extrabold text-emerald-950">-</div>
+                    </div>
+                    <div class="bg-white rounded-lg border border-emerald-100 py-1 px-1">
+                        <div class="text-[10px] font-bold text-emerald-700">ต่ำสุด</div>
+                        <div id="statMin" class="text-xs sm:text-sm font-extrabold text-emerald-950">-</div>
+                    </div>
+                    <div class="bg-white rounded-lg border border-emerald-100 py-1 px-1">
+                        <div class="text-[10px] font-bold text-emerald-700">สูงสุด</div>
+                        <div id="statMax" class="text-xs sm:text-sm font-extrabold text-emerald-950">-</div>
+                    </div>
+                    <div class="bg-white rounded-lg border border-emerald-100 py-1 px-1">
+                        <div class="text-[10px] font-bold text-emerald-700">ส่วนต่าง</div>
+                        <div id="statRange" class="text-xs sm:text-sm font-extrabold text-emerald-950">-</div>
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-1.5 shrink-0 flex-wrap">
+                    <button id="btnToggleNumpad" type="button"
+                        class="px-2.5 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-950 border border-emerald-300 text-xs font-bold">
+                        ซ่อน/แสดงแป้นพิมพ์
+                    </button>
+                    <button id="btnClearValve" type="button"
+                        class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold">
+                        ล้างวาวล์นี้
+                    </button>
+                    <button id="btnDeleteValve" type="button"
+                        class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold">
+                        ลบวาวล์นี้
+                    </button>
+                    <button id="btnResetAll" type="button"
+                        class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">
+                        เริ่มรอบใหม่
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 60x14 weight grid -->
+    <main id="mainArea" class="w-full max-w-6xl mx-auto px-2.5 sm:px-4 pb-[390px] lg:pb-[310px]">
+        <div id="tableScrollContainer" class="table-scroll-container shadow-sm">
+            <table class="weight-grid">
+                <thead>
+                    <tr id="tableHeadRow"></tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+        <p class="text-[11px] text-emerald-800/80 text-center mt-1.5 font-semibold">
+            มือถือ/ไอแพด/คอมพิวเตอร์: แตะกรอกหรือพิมพ์คีย์บอร์ดได้ทันที (ลูกศรเลื่อนช่อง, Enter ลงแถว, Backspace ลบ) • วางชีตแนะนำ "วางเฉพาะค่า"
+        </p>
+    </main>
+
+    <!-- Fixed touch numpad -->
+    <section id="numpadSection" class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t-2 border-emerald-200 shadow-[0_-6px_22px_rgba(6,78,59,0.14)]">
+        <div class="max-w-xl mx-auto px-2.5 pt-2 pb-[92px] sm:pb-3.5">
+            <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 mb-2">
+                <div id="activeCellLabel" class="text-xs sm:text-sm font-extrabold text-emerald-950">แถว 1 คอลัมน์ 1</div>
+                <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-bold text-emerald-800">น้ำหนัก:</span>
+                    <span id="activeCellValue" class="min-w-[64px] text-center px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-sm sm:text-base font-extrabold text-emerald-950">-</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1.5">
+                <button type="button" data-digit="7" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">7</button>
+                <button type="button" data-digit="8" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">8</button>
+                <button type="button" data-digit="9" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">9</button>
+                <button type="button" id="btnBackspace" class="numpad-btn h-12 bg-amber-100 hover:bg-amber-200 border border-amber-300 text-sm text-amber-950">ลบ</button>
+
+                <button type="button" data-digit="4" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">4</button>
+                <button type="button" data-digit="5" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">5</button>
+                <button type="button" data-digit="6" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">6</button>
+                <button type="button" id="btnPrev" class="numpad-btn h-12 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-sm text-slate-900">ก่อน</button>
+
+                <button type="button" data-digit="1" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">1</button>
+                <button type="button" data-digit="2" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">2</button>
+                <button type="button" data-digit="3" class="numpad-btn h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">3</button>
+                <button type="button" id="btnEnter" class="numpad-btn row-span-2 h-full min-h-[102px] bg-emerald-700 hover:bg-emerald-800 text-white shadow">
+                    <span class="text-base font-extrabold">Enter</span>
+                    <span class="text-[11px] font-semibold text-emerald-100">แถวถัดไป</span>
+                </button>
+
+                <button type="button" data-digit="0" class="numpad-btn col-span-3 h-12 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xl text-emerald-950">0</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Fallback copy modal (shown ONLY when both navigator.clipboard.writeText and execCommand('copy') fail) -->
+    <div id="copyFallbackModal" class="fixed inset-0 z-[65] hidden bg-black/65 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-4 shadow-2xl border border-emerald-200 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 id="fallbackTitle" class="text-base font-extrabold text-emerald-950">คัดลอกข้อความล้วนสำหรับวางชีต</h2>
+                <button id="btnCloseFallback" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold">ปิด</button>
+            </div>
+            <p id="fallbackDesc" class="text-xs text-slate-600">คัดลอกอัตโนมัติไม่สำเร็จ — แตะเลือกทั้งหมด → คัดลอก แล้ววางลง Google ชีต</p>
+            <textarea id="fallbackTextarea" rows="8" readonly class="w-full p-2.5 text-xs font-mono font-normal border border-emerald-300 rounded-xl bg-emerald-50/40"></textarea>
+            <div class="flex justify-end gap-2">
+                <button id="btnSelectFallback" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-extrabold">เลือกข้อความทั้งหมด</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom confirmation modal -->
+    <div id="confirmModal" class="fixed inset-0 z-[60] hidden bg-black/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-4 shadow-2xl border border-emerald-100">
+            <h2 id="confirmTitle" class="text-base font-extrabold text-emerald-950">ยืนยันการทำรายการ</h2>
+            <p id="confirmMessage" class="text-sm text-slate-700 mt-1.5"></p>
+            <div class="mt-4 flex justify-end gap-2">
+                <button id="confirmCancelBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold">ยกเลิก</button>
+                <button id="confirmOkBtn" type="button" class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            'use strict';
+
+            const ROWS = 60;
+            const COLS = 14;
+            const STORAGE_KEY = 'chicken_weight_farm_xlsx_v4';
+
+            let valves = [];
+            let activeIndex = 0;
+            let activeRow = 0;
+            let activeCol = 0;
+            let savedFilename = '';
+            let filenameManuallyEdited = false;
+            let numpadVisible = true;
+
+            const cellElements = new Array(ROWS * COLS);
+            let activeCellEl = null;
+            let confirmCallback = null;
+            let toastTimer = null;
+
+            const el = {
+                toast: document.getElementById('toast'),
+                deviceBadge: document.getElementById('deviceBadge'),
+                libBadge: document.getElementById('libBadge'),
+                exportFilename: document.getElementById('exportFilename'),
+                valveTabs: document.getElementById('valveTabs'),
+                inputHouse: document.getElementById('inputHouse'),
+                inputValveNo: document.getElementById('inputValveNo'),
+                inputDate: document.getElementById('inputDate'),
+                inputWeek: document.getElementById('inputWeek'),
+                statCount: document.getElementById('statCount'),
+                statAvg: document.getElementById('statAvg'),
+                statMin: document.getElementById('statMin'),
+                statMax: document.getElementById('statMax'),
+                statRange: document.getElementById('statRange'),
+                tableHeadRow: document.getElementById('tableHeadRow'),
+                tableBody: document.getElementById('tableBody'),
+                mainArea: document.getElementById('mainArea'),
+                numpadSection: document.getElementById('numpadSection'),
+                btnToggleNumpad: document.getElementById('btnToggleNumpad'),
+                activeCellLabel: document.getElementById('activeCellLabel'),
+                activeCellValue: document.getElementById('activeCellValue'),
+                copyFallbackModal: document.getElementById('copyFallbackModal'),
+                fallbackTitle: document.getElementById('fallbackTitle'),
+                fallbackDesc: document.getElementById('fallbackDesc'),
+                fallbackTextarea: document.getElementById('fallbackTextarea'),
+                btnCloseFallback: document.getElementById('btnCloseFallback'),
+                btnSelectFallback: document.getElementById('btnSelectFallback'),
+                confirmModal: document.getElementById('confirmModal'),
+                confirmTitle: document.getElementById('confirmTitle'),
+                confirmMessage: document.getElementById('confirmMessage'),
+                confirmCancelBtn: document.getElementById('confirmCancelBtn'),
+                confirmOkBtn: document.getElementById('confirmOkBtn'),
+                btnExportXlsx: document.getElementById('btnExportXlsx'),
+                btnExportPdf: document.getElementById('btnExportPdf'),
+                btnCopyWeightsOnly: document.getElementById('btnCopyWeightsOnly'),
+                btnCopyWithHeader: document.getElementById('btnCopyWithHeader'),
+                btnBackupJson: document.getElementById('btnBackupJson'),
+                btnRestoreJson: document.getElementById('btnRestoreJson'),
+                jsonFileInput: document.getElementById('jsonFileInput'),
+                btnClearValve: document.getElementById('btnClearValve'),
+                btnDeleteValve: document.getElementById('btnDeleteValve'),
+                btnResetAll: document.getElementById('btnResetAll'),
+                btnBackspace: document.getElementById('btnBackspace'),
+                btnPrev: document.getElementById('btnPrev'),
+                btnEnter: document.getElementById('btnEnter')
+            };
+
+            function updateDeviceBadge() {
+                try {
+                    const ua = navigator.userAgent || '';
+                    const isIPad = /iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                    const isPhone = /iPhone|Android.*Mobile/i.test(ua);
+                    if (isIPad) el.deviceBadge.textContent = 'iPad / Tablet';
+                    else if (isPhone) el.deviceBadge.textContent = 'Phone';
+                    else el.deviceBadge.textContent = 'Desktop';
+
+                    const hasPdf = !!(window.jspdf && window.jspdf.jsPDF);
+                    const hasXlsx = typeof XLSX !== 'undefined';
+                    if (hasPdf && hasXlsx) {
+                        el.libBadge.textContent = 'PDF + XLSX พร้อม';
+                        el.libBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] sm:text-xs font-extrabold';
+                    } else {
+                        el.libBadge.textContent = `ขาด: ${!hasPdf ? 'PDF ' : ''}${!hasXlsx ? 'XLSX' : ''}`.trim();
+                        el.libBadge.className = 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] sm:text-xs font-extrabold';
+                    }
+                } catch (e) {}
+            }
+
+            function applyNumpadVisibility() {
+                el.numpadSection.classList.toggle('hidden', !numpadVisible);
+                el.mainArea.classList.toggle('pb-[390px]', numpadVisible);
+                el.mainArea.classList.toggle('lg:pb-[310px]', numpadVisible);
+                el.mainArea.classList.toggle('pb-8', !numpadVisible);
+            }
+
+            function createEmptyGrid() {
+                return Array.from({ length: ROWS }, () => Array(COLS).fill(''));
+            }
+
+            function getTodayIso() {
+                const d = new Date();
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            }
+
+            function safeIsoDate(val) {
+                const s = String(val || '').trim();
+                return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : getTodayIso();
+            }
+
+            function formatDateThaiBE(val) {
+                const m = String(val || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                return m ? `${m[3]}/${m[2]}/${parseInt(m[1], 10) + 543}` : '-';
+            }
+
+            function makeValve(num, copyFrom) {
+                const nextValveNo = copyFrom && copyFrom.valveNum && !isNaN(parseInt(copyFrom.valveNum, 10))
+                    ? String(parseInt(copyFrom.valveNum, 10) + 1)
+                    : String(num);
+                return {
+                    id: `v_${Date.now()}_${Math.floor(Math.random() * 100000)}`,
+                    name: `วาวล์ ${num}`,
+                    valveNum: nextValveNo,
+                    house: copyFrom ? (copyFrom.house || '1') : '1',
+                    date: copyFrom ? safeIsoDate(copyFrom.date) : getTodayIso(),
+                    week: copyFrom ? (copyFrom.week || '1') : '1',
+                    grid: createEmptyGrid()
+                };
+            }
+
+            function getActiveValve() {
+                if (!valves.length) {
+                    valves.push(makeValve(1, null));
+                    activeIndex = 0;
+                }
+                return valves[activeIndex] || valves[0];
+            }
+
+            function normalizeValves(rawValves) {
+                return rawValves.map((v, idx) => {
+                    const g = createEmptyGrid();
+                    if (Array.isArray(v.grid)) {
+                        for (let r = 0; r < ROWS; r++) {
+                            if (Array.isArray(v.grid[r])) {
+                                for (let c = 0; c < COLS; c++) {
+                                    g[r][c] = v.grid[r][c] != null ? String(v.grid[r][c]) : '';
+                                }
+                            }
+                        }
+                    }
+                    return {
+                        id: v.id || `v_${idx}`,
+                        name: v.name || `วาวล์ ${idx + 1}`,
+                        valveNum: String(v.valveNum ?? (idx + 1)),
+                        house: String(v.house ?? '1'),
+                        date: safeIsoDate(v.date),
+                        week: String(v.week ?? '1'),
+                        grid: g
+                    };
+                });
+            }
+
+            function loadFromStorage() {
+                try {
+                    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+                    if (data && Array.isArray(data.valves) && data.valves.length > 0) {
+                        valves = normalizeValves(data.valves);
+                        activeIndex = Math.max(0, Math.min(valves.length - 1, Number(data.activeIndex) || 0));
+                        if (data.filename) {
+                            savedFilename = String(data.filename);
+                            filenameManuallyEdited = true;
+                        }
+                        return;
+                    }
+                } catch (e) {}
+                const v1 = makeValve(1, null);
+                const v2 = makeValve(2, v1);
+                const v3 = makeValve(3, v2);
+                valves = [v1, v2, v3];
+                activeIndex = 0;
+            }
+
+            function saveToStorage() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        valves,
+                        activeIndex,
+                        filename: savedFilename
+                    }));
+                } catch (e) {}
+            }
+
+            function showToast(msg) {
+                el.toast.textContent = msg;
+                el.toast.classList.remove('hidden');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 2800);
+            }
+
+            function openConfirm(title, message, onOk) {
+                el.confirmTitle.textContent = title;
+                el.confirmMessage.textContent = message;
+                confirmCallback = onOk;
+                el.confirmModal.classList.remove('hidden');
+            }
+
+            function closeConfirm() {
+                el.confirmModal.classList.add('hidden');
+                confirmCallback = null;
+            }
+
+            function getDefaultFilename() {
+                const v = getActiveValve();
+                const house = (v.house || '1').replace(/[^\w\u0E00-\u0E7F-]/g, '_');
+                const week = (v.week || '1').replace(/[^\w\u0E00-\u0E7F-]/g, '_');
+                return `น้ำหนักไก่_เล้า${house}_Week${week}`;
+            }
+
+            function syncFilenameInput() {
+                el.exportFilename.value = filenameManuallyEdited
+                    ? (savedFilename || getDefaultFilename())
+                    : getDefaultFilename();
+            }
+
+            function getSafeExportFilename() {
+                return (el.exportFilename.value || getDefaultFilename()).trim().replace(/[\\/:*?"<>|]/g, '_') || 'น้ำหนักไก่';
+            }
+
+            function computeStats(valve) {
+                let count = 0, sum = 0, min = Infinity, max = -Infinity;
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const n = Number(valve.grid[r][c]);
+                        if (valve.grid[r][c] && !isNaN(n) && n > 0) {
+                            count++;
+                            sum += n;
+                            if (n < min) min = n;
+                            if (n > max) max = n;
+                        }
+                    }
+                }
+                if (!count) {
+                    return { count: 0, avg: '-', min: '-', max: '-', range: '-', avgRaw: 0, minRaw: 0, maxRaw: 0, rangeRaw: 0 };
+                }
+                const avgRaw = Math.round(sum / count);
+                return {
+                    count,
+                    avg: avgRaw.toLocaleString('th-TH'),
+                    min: min.toLocaleString('th-TH'),
+                    max: max.toLocaleString('th-TH'),
+                    range: (max - min).toLocaleString('th-TH'),
+                    avgRaw,
+                    minRaw: min,
+                    maxRaw: max,
+                    rangeRaw: max - min
+                };
+            }
+
+            function updateSummaryUI() {
+                const s = computeStats(getActiveValve());
+                el.statCount.textContent = `${s.count.toLocaleString('th-TH')} ตัว`;
+                el.statAvg.textContent = s.avg === '-' ? '-' : `${s.avg} กรัม`;
+                el.statMin.textContent = s.min === '-' ? '-' : `${s.min} กรัม`;
+                el.statMax.textContent = s.max === '-' ? '-' : `${s.max} กรัม`;
+                el.statRange.textContent = s.range === '-' ? '-' : `${s.range} กรัม`;
+            }
+
+            function updateNumpadPreview() {
+                const v = getActiveValve();
+                const val = v.grid[activeRow][activeCol] || '';
+                el.activeCellLabel.textContent = `แถว ${activeRow + 1} คอลัมน์ ${activeCol + 1}`;
+                el.activeCellValue.textContent = val || '-';
+            }
+
+            function renderValveTabs() {
+                el.valveTabs.innerHTML = '';
+                valves.forEach((v, idx) => {
+                    const count = computeStats(v).count;
+                    const isActive = idx === activeIndex;
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `shrink-0 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 border transition ${
+                        isActive ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200'
+                    }`;
+                    btn.textContent = v.name;
+                    if (count > 0) {
+                        const dot = document.createElement('span');
+                        dot.className = `inline-block w-2 h-2 rounded-full ${isActive ? 'bg-lime-300' : 'bg-emerald-500'}`;
+                        btn.appendChild(dot);
+                    }
+                    btn.addEventListener('click', () => {
+                        activeIndex = idx;
+                        syncMetadataInputs();
+                        syncFilenameInput();
+                        renderValveTabs();
+                        renderAllCells();
+                        updateSummaryUI();
+                        setActiveCell(0, 0);
+                    });
+                    el.valveTabs.appendChild(btn);
+                });
+
+                const addBtn = document.createElement('button');
+                addBtn.type = 'button';
+                addBtn.className = 'shrink-0 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-emerald-900 hover:bg-emerald-950 text-white shadow-sm';
+                addBtn.textContent = '+ เพิ่มวาวล์';
+                addBtn.addEventListener('click', () => {
+                    const nv = makeValve(valves.length + 1, getActiveValve());
+                    valves.push(nv);
+                    activeIndex = valves.length - 1;
+                    saveToStorage();
+                    syncMetadataInputs();
+                    syncFilenameInput();
+                    renderValveTabs();
+                    renderAllCells();
+                    updateSummaryUI();
+                    setActiveCell(0, 0);
+                    showToast(`เพิ่ม ${nv.name} แล้ว`);
+                });
+                el.valveTabs.appendChild(addBtn);
+            }
+
+            function syncMetadataInputs() {
+                const v = getActiveValve();
+                el.inputHouse.value = v.house || '';
+                el.inputValveNo.value = v.valveNum || '';
+                el.inputDate.value = safeIsoDate(v.date);
+                el.inputWeek.value = v.week || '';
+            }
+
+            function buildTableDOM() {
+                el.tableHeadRow.innerHTML = '<th class="row-num">ที่</th>' + Array.from({ length: COLS }, (_, c) => `<th>${c + 1}</th>`).join('');
+                el.tableBody.innerHTML = '';
+                const frag = document.createDocumentFragment();
+                for (let r = 0; r < ROWS; r++) {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td class="row-num">${r + 1}</td>`;
+                    for (let c = 0; c < COLS; c++) {
+                        const td = document.createElement('td');
+                        td.addEventListener('click', () => setActiveCell(r, c));
+                        cellElements[r * COLS + c] = td;
+                        tr.appendChild(td);
+                    }
+                    frag.appendChild(tr);
+                }
+                el.tableBody.appendChild(frag);
+            }
+
+            function renderAllCells() {
+                const v = getActiveValve();
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const td = cellElements[r * COLS + c];
+                        const val = v.grid[r][c] || '';
+                        if (td) {
+                            td.textContent = val;
+                            td.classList.toggle('cell-filled', val !== '');
+                        }
+                    }
+                }
+            }
+
+            function setActiveCell(row, col) {
+                activeRow = Math.max(0, Math.min(ROWS - 1, row));
+                activeCol = Math.max(0, Math.min(COLS - 1, col));
+                if (activeCellEl) activeCellEl.classList.remove('cell-active');
+                const nextEl = cellElements[activeRow * COLS + activeCol];
+                if (nextEl) {
+                    nextEl.classList.add('cell-active');
+                    activeCellEl = nextEl;
+                    nextEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                }
+                updateNumpadPreview();
+            }
+
+            function updateActiveCellValue(val) {
+                const v = getActiveValve();
+                v.grid[activeRow][activeCol] = val;
+                const td = cellElements[activeRow * COLS + activeCol];
+                if (td) {
+                    td.textContent = val;
+                    td.classList.toggle('cell-filled', val !== '');
+                }
+                updateNumpadPreview();
+                updateSummaryUI();
+                renderValveTabs();
+                saveToStorage();
+            }
+
+            const handleDigit = (d) => {
+                const cur = getActiveValve().grid[activeRow][activeCol] || '';
+                if (cur.length < 5) updateActiveCellValue(cur + d);
+            };
+            const handleBackspace = () => {
+                const cur = getActiveValve().grid[activeRow][activeCol] || '';
+                if (cur) updateActiveCellValue(cur.slice(0, -1));
+            };
+            const handlePrev = () => activeRow > 0 ? setActiveCell(activeRow - 1, activeCol) : (activeCol > 0 && setActiveCell(ROWS - 1, activeCol - 1));
+            const handleEnter = () => activeRow < ROWS - 1 ? setActiveCell(activeRow + 1, activeCol) : (activeCol < COLS - 1 && setActiveCell(0, activeCol + 1));
+
+            // CSV fallback when SheetJS is unavailable
+            function exportCsvFallback(filled) {
+                try {
+                    const rows = [['Valve', 'House', 'Date_BE', 'Week', 'Count', 'Avg_g', 'Min_g', 'Max_g', 'Range_g']];
+                    filled.forEach((v, idx) => {
+                        const s = computeStats(v);
+                        rows.push([`วาวล์_${v.valveNum || (idx + 1)}`, v.house || '-', formatDateThaiBE(v.date), v.week || '-', s.count, s.avgRaw, s.minRaw, s.maxRaw, s.rangeRaw]);
+                    });
+                    const csv = '\uFEFF' + rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${getSafeExportFilename()}_summary.csv`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    showToast('โหลด XLSX ไม่ได้ จึงสำรองเป็นไฟล์ .csv ให้แทน');
+                } catch (e) {
+                    showToast('ไม่สามารถส่งออกไฟล์สำรองได้');
+                }
+            }
+
+            // Export 2: SheetJS .xlsx with formula-linked Summary & per-valve sheets
+            function exportExcelXlsx() {
+                const filled = valves.filter(v => computeStats(v).count > 0);
+                if (!filled.length) return showToast('ยังไม่มีวาวล์ที่กรอกตัวเลขน้ำหนัก');
+                if (typeof XLSX === 'undefined') return exportCsvFallback(filled);
+
+                try {
+                    const wb = XLSX.utils.book_new();
+                    const summaryData = [
+                        ['สรุปน้ำหนักไก่ตัวผู้ (รวมทุกวาวล์)', '', '', '', '', '', '', '', ''],
+                        ['วาวล์', 'เล้าที่', 'วันที่ชั่ง', 'Week', 'จำนวนที่ชั่ง (ตัว)', 'น้ำหนักเฉลี่ย (กรัม)', 'ต่ำสุด (กรัม)', 'สูงสุด (กรัม)', 'ส่วนต่าง (กรัม)']
+                    ];
+                    const valveSheetNames = [];
+
+                    filled.forEach((v, idx) => {
+                        const sheetName = `วาวล์_${v.valveNum || (idx + 1)}`.replace(/[\\/?*[\]:]/g, '_').slice(0, 31);
+                        valveSheetNames.push(sheetName);
+                        const s = computeStats(v);
+
+                        const aoa = [
+                            [`ฟอร์มชั่งน้ำหนักไก่ — ${sheetName}`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+                            [`เล้าที่: ${v.house || '-'}`, '', '', `วาวล์ที่: ${v.valveNum || '-'}`, '', '', `วันที่ชั่ง: ${formatDateThaiBE(v.date)}`, '', '', '', '', `Week: ${v.week || '-'}`, '', '', ''],
+                            ['ที่', ...Array.from({ length: COLS }, (_, c) => c + 1)]
+                        ];
+                        for (let r = 0; r < ROWS; r++) {
+                            aoa.push([
+                                r + 1,
+                                ...Array.from({ length: COLS }, (_, c) => {
+                                    const raw = v.grid[r][c].trim();
+                                    return raw !== '' && !isNaN(Number(raw)) ? Number(raw) : '';
+                                })
+                            ]);
+                        }
+                        aoa.push([]);
+                        aoa.push(['สรุป', 'ชั่งแล้ว (ตัว)', s.count, 'เฉลี่ย (กรัม)', s.avgRaw, 'ต่ำสุด (กรัม)', s.minRaw, 'สูงสุด (กรัม)', s.maxRaw, 'ส่วนต่าง (กรัม)', s.rangeRaw, '', '', '', '']);
+
+                        const ws = XLSX.utils.aoa_to_sheet(aoa);
+                        ws['C65'] = { t: 'n', f: 'COUNT(B4:O63)', v: s.count };
+                        ws['E65'] = { t: 'n', f: 'IF(C65=0,0,ROUND(AVERAGE(B4:O63),0))', v: s.avgRaw };
+                        ws['G65'] = { t: 'n', f: 'IF(C65=0,0,MIN(B4:O63))', v: s.minRaw };
+                        ws['I65'] = { t: 'n', f: 'IF(C65=0,0,MAX(B4:O63))', v: s.maxRaw };
+                        ws['K65'] = { t: 'n', f: 'IF(C65=0,0,I65-G65)', v: s.rangeRaw };
+
+                        ws['!merges'] = [
+                            { s: { r: 0, c: 0 }, e: { r: 0, c: 14 } },
+                            { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } },
+                            { s: { r: 1, c: 3 }, e: { r: 1, c: 5 } },
+                            { s: { r: 1, c: 6 }, e: { r: 1, c: 10 } },
+                            { s: { r: 1, c: 11 }, e: { r: 1, c: 14 } }
+                        ];
+                        ws['!cols'] = [
+                            { wch: 8 }, { wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 10 },
+                            { wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 10 }, { wch: 14 },
+                            { wch: 10 }, { wch: 9.5 }, { wch: 9.5 }, { wch: 9.5 }, { wch: 9.5 }
+                        ];
+                        ws['!rows'] = [{ hpt: 28 }, { hpt: 22 }, { hpt: 22 }];
+
+                        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+                        summaryData.push([
+                            sheetName, v.house || '-', formatDateThaiBE(v.date), v.week || '-',
+                            s.count, s.avgRaw, s.minRaw, s.maxRaw, s.rangeRaw
+                        ]);
+                    });
+
+                    const totalRowNum = 3 + filled.length;
+                    summaryData.push(['รวมทั้งหมด', '', '', '', 0, 0, 0, 0, 0]);
+                    const wsSum = XLSX.utils.aoa_to_sheet(summaryData);
+
+                    valveSheetNames.forEach((sName, i) => {
+                        const r = 3 + i;
+                        const qName = `'${sName}'`;
+                        wsSum[`E${r}`] = { t: 'n', f: `${qName}!C65`, v: summaryData[r - 1][4] };
+                        wsSum[`F${r}`] = { t: 'n', f: `${qName}!E65`, v: summaryData[r - 1][5] };
+                        wsSum[`G${r}`] = { t: 'n', f: `${qName}!G65`, v: summaryData[r - 1][6] };
+                        wsSum[`H${r}`] = { t: 'n', f: `${qName}!I65`, v: summaryData[r - 1][7] };
+                        wsSum[`I${r}`] = { t: 'n', f: `${qName}!K65`, v: summaryData[r - 1][8] };
+                    });
+                    const lastDataRow = 2 + filled.length;
+                    wsSum[`E${totalRowNum}`] = { t: 'n', f: `SUM(E3:E${lastDataRow})` };
+                    wsSum[`F${totalRowNum}`] = { t: 'n', f: `IF(E${totalRowNum}=0,0,ROUND(SUMPRODUCT(E3:E${lastDataRow},F3:F${lastDataRow})/E${totalRowNum},0))` };
+                    wsSum[`G${totalRowNum}`] = { t: 'n', f: `MIN(G3:G${lastDataRow})` };
+                    wsSum[`H${totalRowNum}`] = { t: 'n', f: `MAX(H3:H${lastDataRow})` };
+                    wsSum[`I${totalRowNum}`] = { t: 'n', f: `H${totalRowNum}-G${totalRowNum}` };
+
+                    wsSum['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }];
+                    wsSum['!cols'] = [
+                        { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 },
+                        { wch: 20 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 16 }
+                    ];
+                    wsSum['!rows'] = [{ hpt: 28 }, { hpt: 24 }];
+
+                    wb.SheetNames.unshift('Summary');
+                    wb.Sheets['Summary'] = wsSum;
+
+                    XLSX.writeFile(wb, `${getSafeExportFilename()}.xlsx`);
+                    showToast(`ดาวน์โหลด Excel (.xlsx) รวม ${filled.length} วาวล์แล้ว`);
+                } catch (e) {
+                    exportCsvFallback(filled);
+                }
+            }
+
+            // Export 3: Silent plain-text TSV copy (modal only if both clipboard APIs fail)
+            function buildWeightsOnlyTsv(valve) {
+                let lastRow = -1;
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        if (valve.grid[r][c].trim()) lastRow = r;
+                    }
+                }
+                if (lastRow === -1) return '';
+                return Array.from({ length: lastRow + 1 }, (_, r) =>
+                    Array.from({ length: COLS }, (_, c) => valve.grid[r][c].trim()).join('\t')
+                ).join('\n');
+            }
+
+            function buildHeaderTsv(valve) {
+                return `เล้าที่ ${valve.house || '-'}\tวาวล์ที่ ${valve.valveNum || '-'}\tวันที่ ${formatDateThaiBE(valve.date)}\tWeek ${valve.week || '-'}`;
+            }
+
+            function openFallbackBox(title, desc, text) {
+                el.fallbackTitle.textContent = title;
+                el.fallbackDesc.textContent = desc;
+                el.fallbackTextarea.value = text;
+                el.copyFallbackModal.classList.remove('hidden');
+            }
+
+            function copyPlainText(text, okMsg, title, desc) {
+                const tryExecCopy = () => {
+                    try {
+                        const ta = document.createElement('textarea');
+                        ta.value = text;
+                        ta.setAttribute('readonly', '');
+                        ta.style.position = 'fixed';
+                        ta.style.top = '0';
+                        ta.style.left = '0';
+                        ta.style.opacity = '0';
+                        document.body.appendChild(ta);
+                        ta.focus();
+                        ta.select();
+                        const ok = document.execCommand('copy');
+                        ta.remove();
+                        return ok;
+                    } catch (e) {
+                        return false;
+                    }
+                };
+
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    navigator.clipboard.writeText(text).then(() => {
+                        showToast(okMsg);
+                    }).catch(() => {
+                        if (tryExecCopy()) showToast(okMsg);
+                        else openFallbackBox(title, desc, text);
+                    });
+                } else if (tryExecCopy()) {
+                    showToast(okMsg);
+                } else {
+                    openFallbackBox(title, desc, text);
+                }
+            }
+
+            function copyWeightsOnly() {
+                const v = getActiveValve();
+                const tsv = buildWeightsOnlyTsv(v);
+                if (!tsv) return showToast('วาวล์นี้ยังไม่มีตัวเลข');
+                copyPlainText(
+                    tsv,
+                    `ก๊อปเฉพาะน้ำหนัก ${v.name} แล้ว`,
+                    'คัดลอกเฉพาะน้ำหนัก (ข้อความล้วน)',
+                    'คัดลอกอัตโนมัติไม่สำเร็จ — แตะเลือกทั้งหมด → คัดลอก แล้ววางลงบล็อกตัวเลขใน Google ชีต (ไม่ติด 1–60)'
+                );
+            }
+
+            function copyWithHeader() {
+                const v = getActiveValve();
+                const tsv = buildHeaderTsv(v);
+                copyPlainText(
+                    tsv,
+                    `ก๊อปหัวข้อ ${v.name} แล้ว`,
+                    'คัดลอกหัวข้อวาวล์ (วางแยกแถวบน)',
+                    'คัดลอกอัตโนมัติไม่สำเร็จ — วางหัวข้อนี้ไว้แถวบนสุดแยกต่างหาก แล้วค่อยวางบล็อกตัวเลขด้านล่าง'
+                );
+            }
+
+            // Export 1: Multi-valve A4 portrait PDF via jsPDF canvas rendering
+            function renderA4Canvas(valve) {
+                const canvas = document.createElement('canvas');
+                canvas.width = 1240;
+                canvas.height = 1754;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                const marginX = 36, topY = 38, tableW = canvas.width - marginX * 2;
+                ctx.beginPath();
+                ctx.arc(marginX + 26, topY + 34, 26, 0, Math.PI * 2);
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+                ctx.fillStyle = '#000';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = '800 24px Sarabun, sans-serif';
+                ctx.fillText(String(valve.valveNum || '1'), marginX + 26, topY + 35);
+                ctx.font = '800 32px Sarabun, sans-serif';
+                ctx.fillText('ฟอร์มชั่งน้ำหนักไก่', canvas.width / 2, topY + 22);
+                ctx.font = '800 20px Sarabun, sans-serif';
+                ctx.fillText(`เล้าที่ ${valve.house || '-'}   วาวล์ที่ ${valve.valveNum || '-'}   วันที่ ${formatDateThaiBE(valve.date)}   Week ${valve.week || '-'}`, canvas.width / 2, topY + 60);
+                const tableY = topY + 86, rowNumW = 62, colW = (tableW - rowNumW) / COLS, headerH = 38, bodyH = 1480, rowH = bodyH / ROWS;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(marginX, tableY, tableW, headerH);
+                ctx.font = '800 16px Sarabun, sans-serif';
+                ctx.fillText('ที่', marginX + rowNumW / 2, tableY + headerH / 2);
+                for (let c = 0; c < COLS; c++) {
+                    const x = marginX + rowNumW + c * colW;
+                    ctx.beginPath();
+                    ctx.moveTo(x, tableY);
+                    ctx.lineTo(x, tableY + headerH + bodyH);
+                    ctx.stroke();
+                }
+                const bodyY = tableY + headerH;
+                ctx.strokeRect(marginX, bodyY, tableW, bodyH);
+                ctx.lineWidth = 1;
+                for (let r = 1; r < ROWS; r++) {
+                    const y = bodyY + r * rowH;
+                    ctx.beginPath();
+                    ctx.moveTo(marginX, y);
+                    ctx.lineTo(marginX + tableW, y);
+                    ctx.stroke();
+                }
+                for (let r = 0; r < ROWS; r++) {
+                    const yc = bodyY + (r + 0.5) * rowH;
+                    ctx.font = '700 14px Sarabun, sans-serif';
+                    ctx.fillText(String(r + 1), marginX + rowNumW / 2, yc);
+                    ctx.font = '600 14px Sarabun, sans-serif';
+                    for (let c = 0; c < COLS; c++) {
+                        if (valve.grid[r][c]) ctx.fillText(valve.grid[r][c], marginX + rowNumW + (c + 0.5) * colW, yc);
+                    }
+                }
+                const s = computeStats(valve), footerY = bodyY + bodyH + 34;
+                ctx.font = '700 18px Sarabun, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(`จำนวนที่ชั่งรวม: ${s.count} ตัว`, marginX, footerY);
+                ctx.textAlign = 'right';
+                ctx.fillText(s.count > 0 ? `น้ำหนักเฉลี่ยรวม: ${s.avg} กรัม` : 'น้ำหนักเฉลี่ยรวม: - กรัม', marginX + tableW, footerY);
+                return canvas;
+            }
+
+            function exportCombinedPdf() {
+                const filled = valves.filter(v => computeStats(v).count > 0);
+                if (!filled.length) return showToast('ยังไม่มีวาวล์ที่กรอกตัวเลข');
+                if (!window.jspdf || !window.jspdf.jsPDF) return showToast('โหลดระบบ PDF ไม่ได้ กรุณาเช็กอินเทอร์เน็ต');
+                try {
+                    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+                    filled.forEach((v, i) => {
+                        if (i > 0) doc.addPage('a4', 'portrait');
+                        doc.addImage(renderA4Canvas(v).toDataURL('image/jpeg', 0.72), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+                    });
+                    doc.save(`${getSafeExportFilename()}.pdf`);
+                    showToast(`ส่งออก PDF รวม ${filled.length} วาวล์แล้ว`);
+                } catch (e) {
+                    showToast('เกิดข้อผิดพลาดในการสร้าง PDF');
+                }
+            }
+
+            // JSON backup & restore
+            function backupJson() {
+                try {
+                    const payload = JSON.stringify({ version: 10, exportedAt: new Date().toISOString(), filename: savedFilename, valves }, null, 2);
+                    const blob = new Blob([payload], { type: 'application/json;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${getSafeExportFilename()}_backup.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    showToast('สำรองข้อมูล .json แล้ว');
+                } catch (e) {
+                    showToast('สำรองข้อมูลไม่สำเร็จ');
+                }
+            }
+
+            function restoreJsonFile(file) {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    try {
+                        const parsed = JSON.parse(String(reader.result || ''));
+                        if (!parsed || !Array.isArray(parsed.valves) || !parsed.valves.length) return showToast('ไฟล์สำรองไม่ถูกต้อง');
+                        valves = normalizeValves(parsed.valves);
+                        activeIndex = 0;
+                        if (parsed.filename) {
+                            savedFilename = String(parsed.filename);
+                            filenameManuallyEdited = true;
+                        }
+                        saveToStorage();
+                        syncMetadataInputs();
+                        syncFilenameInput();
+                        renderValveTabs();
+                        renderAllCells();
+                        updateSummaryUI();
+                        setActiveCell(0, 0);
+                        showToast(`นำเข้าข้อมูล ${valves.length} วาวล์แล้ว`);
+                    } catch (e) {
+                        showToast('อ่านไฟล์สำรองไม่ได้');
+                    }
+                };
+                reader.readAsText(file);
+            }
+
+            function resetAllValves() {
+                try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+                const v1 = makeValve(1, null);
+                const v2 = makeValve(2, v1);
+                const v3 = makeValve(3, v2);
+                valves = [v1, v2, v3];
+                activeIndex = 0;
+                savedFilename = '';
+                filenameManuallyEdited = false;
+                saveToStorage();
+                syncMetadataInputs();
+                syncFilenameInput();
+                renderValveTabs();
+                renderAllCells();
+                updateSummaryUI();
+                setActiveCell(0, 0);
+                showToast('เริ่มรอบใหม่แล้ว (กลับมาที่วาวล์ 1)');
+            }
+
+            document.addEventListener('keydown', function (e) {
+                const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+                if (tag === 'input' || tag === 'textarea') return;
+                if (!el.confirmModal.classList.contains('hidden') || !el.copyFallbackModal.classList.contains('hidden')) return;
+                if (/^[0-9]$/.test(e.key)) { e.preventDefault(); handleDigit(e.key); }
+                else if (e.key === 'Backspace') { e.preventDefault(); handleBackspace(); }
+                else if (e.key === 'Enter') { e.preventDefault(); handleEnter(); }
+                else if (e.key === 'ArrowDown') { e.preventDefault(); setActiveCell(activeRow + 1, activeCol); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveCell(activeRow - 1, activeCol); }
+                else if (e.key === 'ArrowRight') { e.preventDefault(); setActiveCell(activeRow, activeCol + 1); }
+                else if (e.key === 'ArrowLeft') { e.preventDefault(); setActiveCell(activeRow, activeCol - 1); }
+            });
+
+            const onMetaChange = () => {
+                const v = getActiveValve();
+                v.house = el.inputHouse.value;
+                v.valveNum = el.inputValveNo.value;
+                v.date = el.inputDate.value;
+                v.week = el.inputWeek.value;
+                syncFilenameInput();
+                saveToStorage();
+            };
+            ['inputHouse', 'inputValveNo', 'inputDate', 'inputWeek'].forEach(id => document.getElementById(id).addEventListener('input', onMetaChange));
+            el.inputDate.addEventListener('change', onMetaChange);
+            el.exportFilename.addEventListener('input', () => {
+                filenameManuallyEdited = true;
+                savedFilename = el.exportFilename.value;
+                saveToStorage();
+            });
+            document.querySelectorAll('[data-digit]').forEach(btn => btn.addEventListener('click', () => handleDigit(btn.dataset.digit)));
+            el.btnBackspace.addEventListener('click', handleBackspace);
+            el.btnPrev.addEventListener('click', handlePrev);
+            el.btnEnter.addEventListener('click', handleEnter);
+            el.btnToggleNumpad.addEventListener('click', () => {
+                numpadVisible = !numpadVisible;
+                applyNumpadVisibility();
+            });
+            el.btnExportXlsx.addEventListener('click', exportExcelXlsx);
+            el.btnExportPdf.addEventListener('click', exportCombinedPdf);
+            el.btnCopyWeightsOnly.addEventListener('click', copyWeightsOnly);
+            el.btnCopyWithHeader.addEventListener('click', copyWithHeader);
+            el.btnBackupJson.addEventListener('click', backupJson);
+            el.btnRestoreJson.addEventListener('click', () => el.jsonFileInput.click());
+            el.jsonFileInput.addEventListener('change', (e) => {
+                const f = e.target.files && e.target.files[0];
+                if (f) restoreJsonFile(f);
+                e.target.value = '';
+            });
+            el.btnCloseFallback.addEventListener('click', () => el.copyFallbackModal.classList.add('hidden'));
+            el.btnSelectFallback.addEventListener('click', () => {
+                el.fallbackTextarea.focus();
+                el.fallbackTextarea.select();
+                showToast('เลือกข้อความแล้ว กดคัดลอกได้เลย');
+            });
+            el.btnClearValve.addEventListener('click', () => openConfirm('ยืนยันการล้างข้อมูล', `ล้างตัวเลขใน "${getActiveValve().name}"?`, () => {
+                getActiveValve().grid = createEmptyGrid();
+                saveToStorage();
+                renderAllCells();
+                renderValveTabs();
+                updateSummaryUI();
+                setActiveCell(0, 0);
+            }));
+            el.btnDeleteValve.addEventListener('click', () => {
+                if (valves.length <= 1) return showToast('ต้องเหลืออย่างน้อย 1 วาวล์');
+                openConfirm('ยืนยันการลบวาวล์', `ลบ "${getActiveValve().name}" แล้วกลับไปวาวล์ 1?`, () => {
+                    valves.splice(activeIndex, 1);
+                    activeIndex = 0;
+                    saveToStorage();
+                    syncMetadataInputs();
+                    syncFilenameInput();
+                    renderValveTabs();
+                    renderAllCells();
+                    updateSummaryUI();
+                    setActiveCell(0, 0);
+                });
+            });
+            el.btnResetAll.addEventListener('click', () => openConfirm('ยืนยันการเริ่มรอบใหม่', 'ล้างข้อมูลทุกวาวล์และเริ่มใหม่ที่วาวล์ 1?', resetAllValves));
+            el.confirmCancelBtn.addEventListener('click', closeConfirm);
+            el.confirmOkBtn.addEventListener('click', () => {
+                const fn = confirmCallback;
+                closeConfirm();
+                if (typeof fn === 'function') fn();
+            });
+
+            updateDeviceBadge();
+            applyNumpadVisibility();
+            loadFromStorage();
+            buildTableDOM();
+            syncMetadataInputs();
+            syncFilenameInput();
+            renderValveTabs();
+            renderAllCells();
+            updateSummaryUI();
+            setActiveCell(0, 0);
+        });
+    </script>
+</body>
+</html>
